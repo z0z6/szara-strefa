@@ -314,7 +314,7 @@ func _roam(a, dt: float, sp := 0.8, r := 6.0) -> Array:
 
 func _speak(a, dur := 2.4) -> void:
 	a.say_t = 0.0
-	a.speak((WHO[a.star]["say"] as Array)[game.rng.randi() % (WHO[a.star]["say"] as Array).size()], dur)
+	a.speak(game.HomeScript.loc((WHO[a.star]["say"] as Array)[game.rng.randi() % (WHO[a.star]["say"] as Array).size()], world.region), dur)
 
 
 func _hit_road(a, t: float, line := "") -> void:             # odchodzi i przez chwile nie wraca
@@ -676,7 +676,7 @@ func talk(a) -> void:
 func _talk_bad(a) -> void:
 	var W: Dictionary = WHO[a.star]
 	var c: int = {"awantura": 15, "zlodziej": 20, "wulgarny": 10, "roszczenie": 25, "konfrontacja": 15}[W["k"]]
-	game.dialog({"title": W["name"], "text": "%s Niechęć okolicy: %d%%. „%s”" % [W["tag"], dislike(a.star), W["say"][game.rng.randi() % W["say"].size()]], "col": Color(W["col"]), "opts": [
+	game.dialog({"title": W["name"], "text": "%s Niechęć okolicy: %d%%. „%s”" % [W["tag"], dislike(a.star), game.HomeScript.loc(W["say"][game.rng.randi() % W["say"].size()], world.region)], "col": Color(W["col"]), "opts": [
 		["Zwróć uwagę kulturalnie", func():
 			if game.rng.randf() < 0.5:
 				_hit_road(a, 7.0, ["Dobra, dobra, już idę…", "Nikt mnie tu nie rozumie.", "Jeszcze pogadamy!"][game.rng.randi() % 3])
@@ -770,7 +770,7 @@ func _support(a, p: String) -> void:
 func _talk_rich(a) -> void:
 	var W: Dictionary = WHO[a.star]
 	var used: bool = a.sd.get("tip", false)
-	game.dialog({"title": W["name"], "text": "%s „%s”" % [W["tag"], W["say"][game.rng.randi() % W["say"].size()]], "col": Color(W["col"]), "opts": [
+	game.dialog({"title": W["name"], "text": "%s „%s”" % [W["tag"], game.HomeScript.loc(W["say"][game.rng.randi() % W["say"].size()], world.region)], "col": Color(W["col"]), "opts": [
 		["Podziwiaj furę na głos", func():
 			if used:
 				a.speak("Już podziwiałeś. Za darmo to każdy może.", 3.0)
@@ -1054,7 +1054,7 @@ func _show() -> void:
 	for k in 4:                                                # transparent i trzy tabliczki
 		var b := Node3D.new()
 		n.add_child(b)
-		game.roadlife._label(b, q["t"] if k == 0 else q["h"][k - 1], Vector2.ZERO, bg if k % 2 == 0 else Color("#f4f1e6"), fg if k % 2 == 0 else Color("#15181c"))
+		game.roadlife._label(b, game.HomeScript.loc(q["t"], world.region) if k == 0 else q["h"][k - 1], Vector2.ZERO, bg if k % 2 == 0 else Color("#f4f1e6"), fg if k % 2 == 0 else Color("#15181c"))
 		b.scale = Vector3.ONE * (0.92 if k == 0 else 0.62)
 		demo["signs"].append(b)
 	for v in game.vehicles.duplicate():                        # nikt nie startuje w srodku tlumu
@@ -1066,7 +1066,7 @@ func _show() -> void:
 		w.goal = w.pos
 	demo["spot"] = {"pos": demo["pos"], "kind": "demo", "fac": "", "label": "Manifestacja: " + q["w"]}
 	game.spots.append(demo["spot"])
-	game.press.hint("manifa", {"kto": q["w"], "haslo": (q["t"] as String).trim_suffix("!"), "miejsce": demo["where"]}, demo["pos"], 1.6)
+	game.press.hint("manifa", {"kto": q["w"], "haslo": game.HomeScript.loc(q["t"], world.region).trim_suffix("!"), "miejsce": demo["where"]}, demo["pos"], 1.6)
 
 
 func _hide() -> void:

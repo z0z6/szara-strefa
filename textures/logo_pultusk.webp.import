@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cfrikme4avq5p"
-path="res://.godot/imported/logo.webp-94bb1395bec9e53c5fd16e60b3411221.ctex"
+uid="uid://e3y4bkko6xw0"
+path="res://.godot/imported/logo_pultusk.webp-bfe95a198ada546d30514956856f5438.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/logo.webp"
-dest_files=["res://.godot/imported/logo.webp-94bb1395bec9e53c5fd16e60b3411221.ctex"]
+source_file="res://textures/logo_pultusk.webp"
+dest_files=["res://.godot/imported/logo_pultusk.webp-bfe95a198ada546d30514956856f5438.ctex"]
 
 [params]
 

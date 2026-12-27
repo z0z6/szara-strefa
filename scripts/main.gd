@@ -26,6 +26,7 @@ const BusRideScript := preload("res://scripts/bus_ride.gd")
 const AccountsScript := preload("res://scripts/accounts.gd")
 const RoadlifeScript := preload("res://scripts/roadlife.gd")
 const HeroesScript := preload("res://scripts/heroes.gd")
+const HomeScript := preload("res://scripts/home.gd")
 const NotoriousScript := preload("res://scripts/notorious.gd")
 const PressScript := preload("res://scripts/press.gd")
 const Shops := preload("res://scripts/shops.gd")
@@ -110,6 +111,7 @@ var floats: Array = []
 var spots: Array = []                  # miejsca z interakcja: {pos, kind, fac, label}
 var items: Array = []
 var hq := {}
+var home := "makow"                  # miasto startowe gracza (home.gd): tu sa kasa, urzad i komplet tablic
 var shake := 0.0
 var aim_dir := Vector2(0, -1)
 var wreck_mat: ShaderMaterial
@@ -175,6 +177,9 @@ func _ready() -> void:
 			rain_target = 1.0
 		elif a.begins_with("--region="):
 			reg = v
+		elif a.begins_with("--home="):
+			home = HomeScript.valid(v)
+			reg = home
 		elif a.begins_with("--hour="):
 			clock = float(v) / 24.0
 		elif a.begins_with("--hero="):
@@ -216,6 +221,7 @@ func _ready() -> void:
 		accounts.open()
 		saved = accounts.read("auto")
 		reg = _region_of(saved)
+		home = HomeScript.valid(saved.get("home", ""))
 	world.setup(reg)
 	flow = FlowScript.new(world)
 	combat = CombatScript.new()
@@ -310,25 +316,25 @@ func _place_spots() -> void:
 	_spot_nodes.clear()
 	spots.clear()
 	hq.clear()
-	var home: bool = world.region == "makow"
+	var full: bool = world.region in ["makow", home]           # Mąków ma wszystko zawsze, inne miasto dopiero jako dom gracza
 	var c: Vector2 = world.center
-	if home:
+	if full:
 		for f in Factions.ORDER:
 			var nm: String = Factions.LIST[f]["hq"]
 			var p := Vector2.ZERO
-			if nm == "Rondo":
+			if nm == "Rondo" and world.region == "makow":
 				p = _rondo()
 			else:
-				p = world.place_pos(nm)
+				p = HomeScript.pos(world, nm)
 			hq[f] = world.roadside(p, 0.75)
 			_spot(hq[f], "board", f, "Tablica: " + Factions.LIST[f]["name"], Color(Factions.LIST[f]["col"]))
 		c = world.place_pos("Rynek")
 		_spot(world.roadside(c + Vector2(-9, 5), 0.8), "kasa", "", "Kasa: spłata długu", Color("#58a058"))
-		_spot(world.roadside(world.place_pos("Jarmark"), 0.9), "shop", "", "Jarmark: apteczki i różności", Color("#b0508a"))
+		_spot(world.roadside(HomeScript.pos(world, "Jarmark"), 0.9), "shop", "", "Jarmark: apteczki i różności", Color("#b0508a"))
 		_spot(world.roadside(c + Vector2(14, -10), 0.8), "shop", "", "Budka z różnościami", Color("#b0508a"))
-		_spot(world.roadside(world.place_pos("Osiedle Królów Polskich"), 0.4), "garage", "", "Garaże na osiedlu", Color("#3f7fd0"))
+		_spot(world.roadside(HomeScript.pos(world, "Osiedle Królów Polskich"), 0.4), "garage", "", "Garaże na osiedlu", Color("#3f7fd0"))
 		for v in ["Lankowo", "Tarniewo", "Stary Szalków", "Czerwunka Włościańska", "Komaski Wielkie", "Szlosy-Łozino", "Krasnusielc", "Typniewo", "Rzawnie", "Młynurze", "Płaniawy-Bramura"]:
-			_spot(world.roadside(world.place_pos(v) + Vector2(7, 3), 0.4), "garage", "", "Warsztat, " + v, Color("#3f7fd0"))
+			_spot(world.roadside(HomeScript.pos(world, v) + Vector2(7, 3), 0.4), "garage", "", "Warsztat, " + HomeScript.label(world, v), Color("#3f7fd0"))
 	else:
 		# delegatury frakcji: dwa rozne konce miasta
 		var i := 0
@@ -343,8 +349,8 @@ func _place_spots() -> void:
 		_spot(world.roadside(c + Vector2(-30, 24), 0.4), "garage", "", "Warsztat bez szyldu", Color("#3f7fd0"))
 	var g: Vector2 = world.poi_pos("garage")
 	if g != Vector2.INF and g.distance_to(c) < 700.0:
-		_spot(world.roadside(g, 0.4), "garage", "", "Warsztat u Zenka" if home else "Warsztat", Color("#3f7fd0"))
-	var gun: Vector2 = c + (Vector2(-34, -26) if home else Vector2(26, 30))
+		_spot(world.roadside(g, 0.4), "garage", "", "Warsztat u Zenka" if full else "Warsztat", Color("#3f7fd0"))
+	var gun: Vector2 = c + (Vector2(-34, -26) if full else Vector2(26, 30))
 	_spot(world.roadside(gun, 0.85), "bron", "", "Sklep z bronią „U Wujka Stacha”", Color("#c0392b"))
 	var cl: Vector2 = world.poi_pos("clinic")
 	if cl == Vector2.INF or cl.distance_to(c) > 700.0:
@@ -352,11 +358,11 @@ func _place_spots() -> void:
 	if cl == Vector2.INF or cl.distance_to(c) > 900.0:
 		cl = c + Vector2(-22, 30)
 	_spot(crowd.door(cl) if crowd != null else world.roadside(cl, 0.8), "clinic", "", "Przychodnia: leczenie za pieniądze", Color("#e8f4f4"))
-	if home:
+	if full:
 		_spot(act_place("office:0"), "urzad", "", "Urząd: sprawy urzędowe", Color("#8a93a0"))
 	_place_discounts()
 	_spot(world.roadside(world.station, 0.8), "dworzec", "", "Dworzec PKS: " + CITY[world.region][0], Color("#1f55b5"))
-	if home:
+	if world.region == home:
 		_spot(world.roadside(world.station + Vector2(4, 3), 1.1), "gosc", "", "Tablica: Na gościnnych występach", Color("#e8761f"))
 	for q in world.stops:
 		_spot(q, "pks", "", "Przystanek", Color("#e8e4da"))
@@ -535,10 +541,11 @@ func player_pos() -> Vector2:
 
 func resolve(k: String) -> Vector2:
 	if k.begins_with("hq:"):
-		return hq.get(k.substr(3), world.center)
+		var f := k.substr(3)
+		return hq[f] if hq.has(f) else world.roadside(HomeScript.pos(world, Factions.LIST[f]["hq"]), 0.75) if Factions.LIST.has(f) else world.center
 	if k == "dworzec" or k.begins_with("poi:"):
 		return act_place(k)
-	return world.roadside(world.place_pos(k), 0.5)
+	return world.roadside(HomeScript.pos(world, k), 0.5)
 
 
 ## Miejsce scenki: przed wejsciem do najblizszego sklepu, baru, parku... z mapy danego miasta.
@@ -569,7 +576,7 @@ func act_place(k: String) -> Vector2:
 		if not world.blocked(d, 0.2):
 			return d
 	elif k != "Centrum":
-		c = world.place_pos(k)
+		c = HomeScript.pos(world, k)
 	return world.roadside(c, 0.5)
 
 
@@ -631,16 +638,16 @@ func add_wstyd(n: int) -> void:
 ## Kwestia przechodnia zalezna od miejsca, dnia i opinii gracza.
 func ped_line() -> String:
 	var o := []
-	if world.region != "makow":
+	if world.region != home:
 		o = ["Nie jest pan stąd, co?", "Dworzec? Prosto i w lewo.", "U nas w %s spokój." % CITY[world.region][2]]
 		if wstyd_level() >= 2:
-			o = ["To ten z Mąkowa!", "Chowaj rower!", "Pan już tu śpiewał, prawda?", "Zamykamy drogerię!"]
+			o = [HomeScript.loc("To ten z Mąkowa!", home), "Chowaj rower!", "Pan już tu śpiewał, prawda?", "Zamykamy drogerię!"]
 	else:
-		o = ["Pani, a w %s podobno taniej." % CITY.values()[1 + rng.randi() % 7][2], "PKS odjechał mi sprzed nosa."]
+		o = ["Pani, a w %s podobno taniej." % CITY[HomeScript.ORDER.filter(func(q): return q != home)[rng.randi() % 7]][2], "PKS odjechał mi sprzed nosa."]
 	var e: Dictionary = events.running()
 	if not e.is_empty():
 		o.append("Idzie pan na %s?" % {"mecz": "mecz", "festyn": "festyn", "jarmark": "jarmark", "wiec": "wiec"}[e["kind"]])
-	if day % 7 == 6 and world.region == "makow":
+	if day % 7 == 6 and world.region == home:
 		o.append("Rosół się gotuje, a ja tu stoję.")
 	if notorious != null and notorious.on() and rng.randf() < 0.3:
 		o.append(["Widział pan? %s znowu w akcji.", "Byle nie trafić na: %s.", "%s? Szkoda słów."][rng.randi() % 3] % NotoriousScript.WHO.values()[rng.randi() % 10]["name"])
@@ -1136,12 +1143,12 @@ func _director(initial := false) -> void:
 				if (q.distance_to(pp) > lo) and q.distance_to(pp) < 40.0 and not world.blocked(q, 0.2) and not world.is_road_at(q):
 					spawn_actor(f, q)
 			break
-	if world.region != "makow" and wstyd_level() >= 3 and urban and rng.randf() < 0.004:
+	if world.region != home and wstyd_level() >= 3 and urban and rng.randf() < 0.004:
 		var q := _ring(view, 24.0)
 		if q != Vector2.INF:
 			var a = spawn_actor("lokalsi", q)
 			a.angry = 25.0
-			a.speak("To ten z Mąkowa!", 3.0)
+			a.speak(HomeScript.loc("To ten z Mąkowa!", home), 3.0)
 	# sprzatanie daleko od gracza
 	for a in actors.duplicate():
 		var d: float = a.pos.distance_to(pp)
@@ -1486,7 +1493,7 @@ func load_region(id: String, at := Vector2.INF) -> void:
 	hud.region_changed()
 	if at != Vector2.INF:
 		player.pos = world.find_start(Vector2i(at))
-	elif id == "makow" and state != "play":
+	elif id == home and state != "play":
 		player.pos = world.find_start(Vector2i(world.place_pos("Rynek")))
 	else:
 		player.pos = _free_near(world.roadside(world.station, 0.9), 0.8)
@@ -1553,10 +1560,10 @@ func _bus_arrive() -> void:
 	cam.current = true
 	state = "play"
 	load_region(id)
-	if id != "makow":
+	if id != home:
 		press.hint("przyjazd")
 	fade = 1.0
-	hud.headline(CITY[id][0], "Dworzec. %s, godzina %02d:%02d. %s" % [events.DAYS[day % 7].capitalize(), int(clock * 24.0), int(fposmod(clock * 24.0, 1.0) * 60.0), "Dom, słodki dom." if id == "makow" else "Tu nikt cię nie zna. Na razie." if wstyd_level() < 2 else "Na dworcu wisi twoje zdjęcie."])
+	hud.headline(CITY[id][0], "Dworzec. %s, godzina %02d:%02d. %s" % [events.DAYS[day % 7].capitalize(), int(clock * 24.0), int(fposmod(clock * 24.0, 1.0) * 60.0), "Dom, słodki dom." if id == home else "Tu nikt cię nie zna. Na razie." if wstyd_level() < 2 else "Na dworcu wisi twoje zdjęcie."])
 	save_game()
 
 
@@ -1738,7 +1745,7 @@ func _interact(s: Dictionary) -> void:
 			var m: Dictionary = missions.offer(f)
 			var need: int = missions.need(m["tier"])
 			if rep_of(f) < need:
-				hud.message("%s: „%s” dopiero przy szacunie %d. Masz %d. %s" % [Factions.LIST[f]["name"], m["title"], need, int(rep_of(f)),
+				hud.message("%s: „%s” dopiero przy szacunie %d. Masz %d. %s" % [Factions.LIST[f]["name"], HomeScript.adapt(m, world, home)["title"], need, int(rep_of(f)),
 					"Zaszkodź ich wrogom albo wykonuj zlecenia." if rep_of(f) > -15 else "Najpierw przestań ich denerwować."])
 				sfx.play("deny")
 				return
@@ -2127,7 +2134,7 @@ func on_mission_won(m: Dictionary) -> void:
 	if m["fac"] != "":
 		add_rep(m["fac"], [0, 16, 20, 26][clampi(m["tier"], 0, 3)] if not m.get("again", false) else 7)
 	if m["id"] == "fin":
-		hud.headline("Teczka zamknięta", "Naczelnik Odsetka przeszedł na emeryturę. Mąków może spać, przynajmniej do poniedziałku. Dziękujemy za grę! Możesz dalej jeździć.")
+		hud.headline("Teczka zamknięta", HomeScript.loc("Naczelnik Odsetka przeszedł na emeryturę. Mąków może spać, przynajmniej do poniedziałku. Dziękujemy za grę! Możesz dalej jeździć.", home))
 	else:
 		hud.headline("Zlecenie wykonane", "„%s”  ·  +%s zł%s" % [m["title"], hud.fmt(m["pay"]), "  ·  szacun u: " + Factions.LIST[m["fac"]]["name"] if m["fac"] != "" else ""])
 	sfx.play("win")
@@ -2498,7 +2505,7 @@ func start_game() -> void:
 	state = "play"
 	sfx.play("notify")
 	if stats["missions"] == 0 and played < 5.0 and _demo == "":
-		hud.headline("Szara Strefa", "Masz %s zł długu i sześć dych w kieszeni. Weź zlecenie z tablicy ogłoszeń: strzałka pokaże najbliższą. Dług rośnie powoli i donikąd się nie spieszy." % hud.fmt(debt))
+		hud.headline("Szara Strefa", "%s. Masz %s zł długu i sześć dych w kieszeni. Weź zlecenie z tablicy ogłoszeń: strzałka pokaże najbliższą. Dług rośnie powoli i donikąd się nie spieszy." % [CITY[home][0], hud.fmt(debt)])
 
 
 func _process(delta: float) -> void:
@@ -2825,7 +2832,7 @@ func _update_shadows() -> void:
 # ------------------------------------------------------------------ zapis
 func _snapshot() -> Dictionary:
 	var p := player_pos()
-	return {"v": 3, "region": world.region, "day": day, "wstyd": wstyd, "cash": cash, "debt": debt, "rep": rep, "done": missions.done, "ammo": player.ammo, "weapon": player.weapon,
+	return {"v": 3, "region": world.region, "home": home, "day": day, "wstyd": wstyd, "cash": cash, "debt": debt, "rep": rep, "done": missions.done, "ammo": player.ammo, "weapon": player.weapon,
 		"hp": player.hp, "armor": player.armor, "clock": clock, "pos": [p.x, p.y], "stats": stats, "heat": heat, "played": played, "hero": hero, "hs": hs, "points": points, "at": int(Time.get_unix_time_from_system())}
 
 
@@ -2864,10 +2871,13 @@ func use_account(id: String) -> void:
 	state = "menu"
 
 
-func create_account(n: String, h := "") -> String:
+## town: miasto startowe, na cala gre na tym koncie.
+func create_account(n: String, h := "", town := "makow") -> String:
 	var e: String = accounts.create(n)
 	if e == "":
-		_restore({"hero": h})
+		town = HomeScript.valid(town)
+		state = "menu"                                         # nowa gra zaczyna sie w centrum, nie na dworcu
+		_restore({"hero": h, "home": town, "region": town})
 		save_game()
 		state = "menu"
 	return e
@@ -2941,6 +2951,7 @@ static func _region_of(d: Dictionary) -> String:
 
 ## Przepisuje dane zapisu do gry i zwraca pozycje gracza (INF: start na Rynku).
 func _apply(d: Dictionary) -> Vector2:
+	home = HomeScript.valid(d.get("home", ""))
 	cash = float(d.get("cash", 60.0))
 	debt = float(d.get("debt", DEBT_START))
 	day = int(d.get("day", 4))
@@ -3079,7 +3090,7 @@ func _run_demo() -> void:
 			bus_to(id)
 			for i in 300:
 				_bus_tick(0.03)
-		"konta", "zapisz", "pauza", "menu", "nowe":            # przykladowe konta w osobnym katalogu, prawdziwe zostaja nietkniete
+		"konta", "zapisz", "pauza", "menu", "nowe", "miasto", "postac":            # przykladowe konta w osobnym katalogu, prawdziwe zostaja nietkniete
 			accounts.root = "user://konta_demo"
 			for a in accounts.list.duplicate():
 				accounts.remove(a["id"])
@@ -3097,6 +3108,10 @@ func _run_demo() -> void:
 				accounts.write("1", d)
 			accounts.select("k1")
 			state = "pause" if _demo in ["zapisz", "pauza"] else "menu"
+			if _demo == "miasto":
+				hud._new_name = "Zenek"
+				hud._hero = "gruz"
+				hud._town = "serock"
 			hud.open_screen({"menu": "", "pauza": ""}.get(_demo, _demo))
 		"busmap":
 			hud.map_mode = "bus"

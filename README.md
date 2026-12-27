@@ -40,7 +40,9 @@ Otwórz projekt w Godot 4.4.x i naciśnij F5.
 - **Sklepy**: na start tylko pięści i kamienie, resztę sprzedaje sklep z bronią (B). Dyskonty stoją w miejscach prawdziwych sklepów, pod zmyślonymi
   nazwami (Ropucha, Stonka, Zaury, Żonkil…), z godzinami otwarcia, niedzielą niehandlową i promocją dnia.
 - **Przychodnia** leczy za spore pieniądze, a po leczeniu przez półtorej minuty chodzi się wolniej.
-- **Na gościnnych występach**: osiem wyjazdów, podczas których nasz bohater przynosi wstyd w cudzych miastach (tablica przy dworcu w Mąkowie).
+- **Wybór miasta startowego**: przy zakładaniu konta gracz wybiera jedno z ośmiu miast. Staje się ono domem: ma kasę, urząd, jarmark, osiem tablic frakcji i zlecenia w lokalnych
+  miejscach (`scripts/home.gd`). Każde miasto ma zmyślony herb z gry słów w nazwie (`tools/make_logo.py`).
+- **Na gościnnych występach**: osiem wyjazdów, podczas których nasz bohater przynosi wstyd w cudzych miastach (tablica przy dworcu w mieście startowym).
 - **Latarnie** co ok. 35 m wzdłuż ulic w zabudowie, sodowe albo LED, naprawdę oświetlają jezdnię i ludzi.
 - **Skala**: 1 kafel = 4,32 m, człowiek ma 1,75 m,
   auta mają realne długości, a droga krajowa ok. 8,6 m jezdni. Kolizje budynków idą dokładnie po obrysach z OSM.

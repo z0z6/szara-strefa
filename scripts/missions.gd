@@ -210,7 +210,7 @@ func offer_office() -> Dictionary:
 
 
 func start(m: Dictionary) -> void:
-	cur = m.duplicate(true)
+	cur = game.HomeScript.adapt(m, game.world, game.home)       # nazwy i miejsca z miasta, w ktorym jest gracz
 	step = -1
 	car = null
 	game.hud.headline(cur["title"], cur["intro"])
@@ -219,6 +219,7 @@ func start(m: Dictionary) -> void:
 
 
 func _next() -> void:
+	var from: Vector2 = target if target != Vector2.INF else game.player_pos()
 	step += 1
 	st = {}
 	timer = -1.0
@@ -231,9 +232,14 @@ func _next() -> void:
 		timer = float(s["time"])
 	if s.has("at"):
 		target = game.resolve(s["at"])
+	if timer > 0.0 and s["t"] in ["goto", "bring", "race"] and game.world.region != game.HomeScript.DEF:
+		timer = maxf(timer, _way(from, s) / game.HomeScript.PACE)       # inne miasto, inne odleglosci
 	match s["t"]:
 		"bus":
 			target = game.world.station if game.world.region != s["to"] else Vector2.INF
+		"bring":
+			if (s["at"] as String).begins_with("poi:"):
+				target = game.world.roadside(target, 0.5)               # auto odstawia sie przy ulicy, a nie w drzwiach
 		"act":
 			target = game.act_place(s["at"])
 			st["hold"] = 0.0
@@ -282,6 +288,17 @@ func _next() -> void:
 			st["i"] = 0
 			target = game.resolve(s["pts"][0])
 	game.hud.objective_flash()
+
+
+## Dlugosc drogi do celu kroku (w wyscigu przez wszystkie punkty).
+func _way(from: Vector2, s: Dictionary) -> float:
+	var l := 0.0
+	for q in s["pts"].map(func(k): return game.resolve(k)) if s.has("pts") else [target]:
+		var r: PackedVector2Array = game.world.roads.route(from, q)
+		for i in range(1, r.size()):
+			l += r[i].distance_to(r[i - 1])
+		from = q
+	return l
 
 
 func tick(dt: float) -> void:

@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_events()
 	_missions()
 	_guest()
+	_home()
 	_roadlife()
 	_town()
 	_heroes()
@@ -419,6 +420,106 @@ func _events() -> void:
 		_check(n >= 18 if q[2] > 5.0 else n == 0, "%s, godzina %d: %d osob" % [q[0], q[2], n])
 
 
+## Miasto startowe: kazde z osmiu moze byc domem gracza i ma wtedy komplet miejsc oraz zlecenia, ktore da sie przejsc.
+## Pelny przebieg zlecen w dwoch miastach (najmniejszym i duzym), a ze zmienna HOME_ALL=1 we wszystkich.
+func _home() -> void:
+	var A = g.accounts
+	A.root = "user://konta_test"
+	A.open("")
+	for a in A.list.duplicate():
+		A.remove(a["id"])
+	# ekran: konto, postac, miasto, start
+	var H = g.hud
+	H.open_screen("nowe")
+	H._edit.text = "Turysta"
+	H._do("utworz")
+	H._do("postac:gruz")
+	H._do("wybierz")
+	_check(H.screen == "miasto" and A.list.is_empty(), "po postaci wybiera sie miasto, a konto jeszcze nie powstalo")
+	H.back()
+	_check(H.screen == "postac", "  cofniecie wraca do postaci")
+	H._do("wybierz")
+	H._do("miasto:serock")
+	H._do("zacznij")
+	_check(g.home == "serock" and g.world.region == "serock" and g.hero == "gruz" and g.state == "play" and H.screen == "", "  start w wybranym miescie")
+	_check(g.player.pos.distance_to(g.world.center) < 20.0, "  gracz zaczyna w centrum")
+	g.load_region("mlawa")
+	g.save_game()
+	g.create_account("Drugi")
+	_check(g.home == "makow" and g.world.region == "makow", "  bez wyboru zaczyna sie w Mąkowie")
+	g.use_account(A.list[0]["id"])
+	_check(g.home == "serock" and g.world.region == "mlawa", "  zapis pamieta dom i miasto, w ktorym jest gracz")
+	g._restore({"cash": 5.0, "region": "rozan"})
+	_check(g.home == "makow" and g.world.region == "rozan", "  stary zapis: domem zostaje Mąków")
+	for id in g.HomeScript.ORDER:
+		g._restore({"home": id, "region": id})
+		g.state = "play"
+		var kinds := {}
+		for q in g.spots:
+			kinds[q["kind"]] = kinds.get(q["kind"], 0) + 1
+		var near := 1e9
+		for a in g.hq:
+			for b in g.hq:
+				if a != b:
+					near = minf(near, g.hq[a].distance_to(g.hq[b]))
+		var stuck := []
+		for q in g.spots:
+			if q["kind"] in ["board", "kasa", "urzad", "gosc", "dworzec", "bron"] and g.world.roads.route(g.player.pos, q["pos"]).size() < 2 and g.player.pos.distance_to(q["pos"]) > 40.0:
+				stuck.append(q["label"])
+		_check(kinds["board"] == 8 and kinds.has("kasa") and kinds.has("urzad") and kinds.has("gosc") and kinds["garage"] >= 12 and kinds["shop"] >= 2 and near > 20.0 and stuck.is_empty(),
+			"%s: osiem tablic (co najmniej %d m od siebie), kasa, urzad, wystepy, warsztaty %s" % [g.CITY[id][0], int(near * 4.32), stuck])
+		var bad := []
+		for m in g.missions.LIST + g.missions.OFFICE + g.missions.GUEST:
+			var o: Dictionary = g.HomeScript.adapt(m, g.world, id)
+			for t in [o["title"], o["intro"]] + o["steps"].map(func(s): return s["txt"]):
+				if t.contains("{") or (id != "makow" and not m.get("guest", false) and t.contains("Mąk")):
+					bad.append(t)
+			for st in o["steps"]:
+				if st["t"] == "bus" and st["to"] == id and st == o["steps"][0]:
+					bad.append(o["id"] + ": wyjazd do domu")
+		_check(bad.is_empty(), "  teksty zlecen pasuja do miasta %s" % [bad])
+		if id != "makow" and (id in ["rozan", "ostroleka"] or OS.get_environment("HOME_ALL") != ""):
+			var lost := []
+			var slow := 0.0
+			for m in g.missions.LIST + g.missions.OFFICE + [g.missions.GUEST[0]]:
+				_clear()
+				if g.pcar != null:
+					g._leave_car()
+				g.heat = 0.0
+				g.drunk = 0.0
+				g.state = "play"
+				if g.world.region != id:
+					g.load_region(id)
+				_heal()
+				g.cash = 900.0
+				_tp(g.hq[m["fac"]] if m["fac"] != "" else g.world.roadside(g.world.center, 0.8))
+				g.missions.start(m)
+				var t := 0.0
+				while g.missions.active() and t < 900.0:
+					if g.missions.step_data()["t"] == "queue":
+						g.clock = 0.42
+						g.day = 1
+					if g.missions.step_data()["t"] == "bus" and g.state == "play":
+						g.heat = 0.0
+						g.bus_to(g.missions.step_data()["to"])
+						g.bus_skip()
+					_bot()
+					g._update(DT)
+					t += DT
+					_heal()
+				slow = maxf(slow, t)
+				if not g.missions.done.has(m["id"]):
+					lost.append("%s (krok %d)" % [m["id"], g.missions.step])
+				if g.missions.active():
+					g.missions.fail("test")
+			_check(lost.is_empty() and g.world.region == id, "  wszystkie zlecenia, urzad i wyjazd do przejscia (najdluzsze %.0f s) %s" % [slow, lost])
+	for a in A.list.duplicate():
+		A.remove(a["id"])
+	g._restore({})
+	g.state = "play"
+	_clear()
+
+
 ## Na goscinnych wystepach: cale wyjazdy autobusem tam i z powrotem.
 func _guest() -> void:
 	for m in g.missions.GUEST:
@@ -485,6 +586,8 @@ func _bot() -> void:
 		return
 	match s["t"]:
 		"goto", "race", "collect", "act", "queue":
+			if s["t"] in ["act", "queue"] and g.pcar != null:       # przed okienkiem i w scence trzeba wysiasc
+				g._leave_car()
 			if g.player_pos().distance_to(M.target) > 0.5:
 				if g.pcar != null:
 					g._leave_car()
