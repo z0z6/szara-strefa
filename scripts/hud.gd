@@ -4,7 +4,7 @@ extends Control
 
 const FONT_D: Font = preload("res://fonts/Anton-Regular.ttf")
 const FONT_UI_FILE: Font = preload("res://fonts/Oswald-Variable.ttf")
-const LOGO: Texture2D = preload("res://textures/logo.webp")
+const HERBY: Texture2D = preload("res://textures/herby.webp")      # herby miast (tools/make_logo.py): duze 256 x 320, pod nimi male 64 x 80, kolejnosc HomeScript.ORDER
 const HEROES_TEX: Texture2D = preload("res://textures/heroes.webp")
 const ScaleCfg := preload("res://scripts/scale_cfg.gd")
 const PressCard := preload("res://scripts/press_card.gd")
@@ -55,6 +55,9 @@ var _border_t := 0.0
 var _white := 0.0
 var _hero := "dilerek"              # postac podswietlona na ekranie wyboru
 var _new_name := ""                 # nazwa zakladanego konta
+var _logo: Texture2D = null         # winieta menu: herb i nazwa miasta, w ktorym jest dom gracza
+var _logo_id := ""
+var _town := "makow"                # miasto startowe podswietlone na ekranie wyboru
 var _limit := 50
 var _limit_t := 0.0
 var _zoom := 1.0
@@ -987,6 +990,10 @@ func _menu(sz: Vector2) -> void:
 		_end()
 		return
 	var c := sz * 0.5
+	if _logo_id != game.home:
+		_logo_id = game.home
+		_logo = load("res://textures/logo_%s.webp" % _logo_id)
+	var LOGO := _logo
 	var lh := minf(sz.y * 0.57, sz.x * 0.60 * LOGO.get_height() / LOGO.get_width())
 	var lw := lh * LOGO.get_width() / LOGO.get_height()
 	draw_texture_rect(LOGO, Rect2(c.x - lw * 0.5, sz.y * 0.02, lw, lh), false)
@@ -1043,6 +1050,8 @@ func open_screen(s: String) -> void:
 	_info = {}
 	if s == "postac":
 		_sel = game.HeroesScript.ORDER.find(_hero)
+	if s == "miasto":
+		_sel = game.HomeScript.ORDER.find(_town)
 	if s == "nowe":
 		_edit.text = game.accounts._free_name()
 		_edit.visible = true
@@ -1057,7 +1066,7 @@ func open_screen(s: String) -> void:
 func back() -> bool:
 	if screen == "":
 		return false
-	open_screen({"nowe": "konta" if not game.accounts.list.is_empty() else "", "pytanie": _ask.get("back", ""), "postac": "nowe" if _new_name != "" else ""}.get(screen, ""))
+	open_screen({"nowe": "konta" if not game.accounts.list.is_empty() else "", "pytanie": _ask.get("back", ""), "postac": "nowe" if _new_name != "" else "", "miasto": "postac"}.get(screen, ""))
 	return true
 
 
@@ -1089,6 +1098,9 @@ func key(k: int) -> void:
 		if k in [KEY_UP, KEY_W]:
 			_sel = maxi(_sel - 5, 0) if _sel >= 5 else _sel
 			return
+	if screen == "miasto" and k in [KEY_DOWN, KEY_S, KEY_UP, KEY_W, KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D, KEY_TAB]:      # lista miast i dwa przyciski, bez kropek na mapie
+		_sel = posmod(_sel + (-1 if k in [KEY_UP, KEY_W, KEY_LEFT, KEY_A] else 1), 10)
+		return
 	match k:
 		KEY_DOWN, KEY_S, KEY_RIGHT, KEY_D, KEY_TAB:
 			_sel = (_sel + 1) % _clicks.size()
@@ -1165,11 +1177,13 @@ func _screen(sz: Vector2) -> void:
 			_panel(r, "NOWE KONTO")
 			_edit.position = r.position + Vector2(24, 72)
 			_edit.size = Vector2(472, 46)
-			_t(_err if _err != "" else "Nowa gra od zera. Za chwilę wybierzesz postać.", Vector2(c.x, r.position.y + 146), 16, Color("#ff9d8a") if _err != "" else PAPER, 1)
+			_t(_err if _err != "" else "Nowa gra od zera. Za chwilę wybierzesz postać i miasto.", Vector2(c.x, r.position.y + 146), 16, Color("#ff9d8a") if _err != "" else PAPER, 1)
 			_button(Rect2(r.position.x + 24, r.end.y - 62, 230, 44), "Dalej: postać", "utworz", true)
 			_button(Rect2(r.end.x - 254, r.end.y - 62, 230, 44), "Anuluj", "cofnij")
 		"postac":
 			_pick(sz)
+		"miasto":
+			_pick_town(sz)
 		"nielubiani":
 			_notorious(sz)
 		"prasa":
@@ -1309,8 +1323,65 @@ func _pick(sz: Vector2) -> void:
 	_t("Okazję wykorzystasz, przytrzymując %s przy znaczniku." % ("OKAZJA" if game.touch else "G"), Vector2(r.position.x + 20, r.end.y - 22), 14, Color(PAPER, 0.7))
 	if _err != "":
 		_t(_err, Vector2(r.position.x + 20, r.end.y - 44), 15, Color("#ff9d8a"))
-	_button(Rect2(x, r.end.y - 58, w - 104, 42), "Gram tą postacią", "wybierz", true)
+	_button(Rect2(x, r.end.y - 58, w - 104, 42), "Gram tą postacią" if _new_name == "" else "Dalej: miasto", "wybierz", true)
 	_button(Rect2(r.end.x - 110, r.end.y - 58, 92, 42), "Wróć", "cofnij")
+
+
+## Herb miasta wpisany w prostokat r.
+func _crest(id: String, r: Rect2) -> void:
+	var i: int = game.HomeScript.ORDER.find(id)
+	var big := r.size.y > 90.0
+	var s := Vector2(256, 320) if big else Vector2(64, 80)
+	var w := r.size.y * 0.8
+	draw_texture_rect_region(HERBY, Rect2(r.position.x + (r.size.x - w) * 0.5, r.position.y, w, r.size.y), Rect2(i * s.x, 0.0 if big else 320.0, s.x, s.y))
+
+
+## Wybor miasta startowego: lista po lewej, mapa z drogami po prawej, pod nia opis.
+func _pick_town(sz: Vector2) -> void:
+	var H = game.HomeScript
+	var O: Array = H.ORDER
+	var r := Rect2(sz.x * 0.5 - 470, sz.y * 0.5 - 262, 940, 524)
+	_plate(r, Color(0.075, 0.085, 0.10, 0.97), 12, PAPER, 3)
+	_t("SKĄD STARTUJESZ?", r.position + Vector2(18, 42), 32, PAPER, 0, FONT_D)
+	_t("To miasto będzie twoim domem. Do pozostałych dojedziesz PKS-em.", r.position + Vector2(268, 40), 15, Color(PAPER, 0.75))
+	var m := Rect2(r.position + Vector2(330, 62), Vector2(592, 268))
+	var at := func(id: String) -> Vector2:
+		var g: Vector2 = GEO[id]
+		return m.position + Vector2(70.0 + (g.x - 20.38) / 1.20 * (m.size.x - 140.0), 38.0 + (53.115 - g.y) / 0.61 * (m.size.y - 62.0))
+	for i in O.size():                                       # wskazanie mysza: wiersz albo kropka na mapie
+		var row := Rect2(r.position + Vector2(18, 62 + i * 48), Vector2(296, 42))
+		if _moved and (row.has_point(_mouse) or _mouse.distance_to(at.call(O[i])) < 20.0):
+			_sel = i
+		if _sel == i:
+			_town = O[i]
+		var on: bool = _town == O[i]
+		_plate(row, YELLOW if on else Color(0.20, 0.23, 0.27, 0.96), 7, PAPER if on else INK, 3 if on else 2)
+		_crest(O[i], Rect2(row.position + Vector2(8, 2), Vector2(32, 38)))
+		_t(game.CITY[O[i]][0], row.position + Vector2(52, 28), 20, INK if on else PAPER)
+		_clicks.append([row, "miasto:" + O[i]])
+	_plate(m, Color("#1a2620"), 10, Color(PAPER, 0.3), 2)
+	for id in O:                                             # polaczenia PKS z wybranego miasta
+		if id != _town:
+			draw_line(at.call(_town), at.call(id), Color(PAPER, 0.22), 2.0, true)
+	for id in O:
+		var q: Vector2 = at.call(id)
+		var on: bool = id == _town
+		draw_circle(q, 12.0 if on else 9.0, INK)
+		draw_circle(q, 9.5 if on else 7.0, YELLOW if on else Color("#4f8be0"))
+		_t(game.CITY[id][0], q + Vector2(0, -16), 17 if on else 14, YELLOW if on else PAPER, 1, null, 4)
+	var I: Array = H.INFO[_town]
+	var x := m.position.x + 140.0
+	_crest(_town, Rect2(m.position.x - 4.0, r.position.y + 340, 128, 160))
+	_t(game.CITY[_town][0].to_upper(), Vector2(x, r.position.y + 366), 26, YELLOW, 0, FONT_D)
+	_t("„%s”" % I[0], Vector2(x, r.position.y + 390), 16, PAPER)
+	for i in I[1].size():
+		_t("·  " + I[1][i], Vector2(x, r.position.y + 413 + i * 19), 15, Color(PAPER, 0.88))
+	if _err != "":
+		_t(_err, Vector2(r.position.x + 20, r.end.y - 28), 15, Color("#ff9d8a"))
+	_button(Rect2(r.end.x - 334, r.end.y - 58, 216, 42), "Zaczynam tutaj", "zacznij", true)
+	_button(Rect2(r.end.x - 110, r.end.y - 58, 92, 42), "Wróć", "cofnij")
+	for id in O:
+		_clicks.append([Rect2((at.call(id) as Vector2) - Vector2(20, 20), Vector2(40, 40)), "miasto:" + id])
 
 
 ## Okno rozmowy: gra stoi, dopoki gracz nie wybierze.
@@ -1394,14 +1465,24 @@ func _do(a: String) -> void:
 			_hero = arg
 			_sel = game.HeroesScript.ORDER.find(arg)
 		"wybierz":
-			if _new_name == "":
-				game.set_hero(_hero)
-			else:
-				var e: String = game.create_account(_new_name, _hero)
-				if e != "":
-					open_screen("nowe")
-					_err = e
-					return
+			if _new_name != "":
+				open_screen("miasto")
+				return
+			game.set_hero(_hero)
+			open_screen("")
+			game.start_game()
+		"miasto":
+			var again: bool = _town == arg and Input.is_key_pressed(KEY_ENTER)     # Enter na podswietlonym miescie od razu zaczyna
+			_town = arg
+			_sel = game.HomeScript.ORDER.find(arg)
+			if again:
+				_do("zacznij")
+		"zacznij":
+			var e: String = game.create_account(_new_name, _hero, _town)
+			if e != "":
+				open_screen("nowe")
+				_err = e
+				return
 			open_screen("")
 			game.start_game()
 		"wroc_gra":
@@ -1685,7 +1766,7 @@ func _map(sz: Vector2) -> void:
 		_t(L["type"], Vector2(x + 14 + _w(L["name"], 16) + 8, y + 18), 12, Color(PAPER, 0.6))
 		_t("%+d" % int(v), Vector2(x + side - 4, y + 19), 18, Color("#9be58a") if v >= 0 else Color("#ff9d8a"), 2, FONT_D)
 		var yy := y + 34.0
-		for l in _wrap(L["goal"], 13, side - 20.0):
+		for l in _wrap(game.HomeScript.loc(L["goal"], game.home), 13, side - 20.0):
 			if yy > y + row - 4.0:
 				break
 			_t(l, Vector2(x + 14, yy), 13, Color(PAPER, 0.8))
@@ -1724,7 +1805,8 @@ func _bus_map(sz: Vector2) -> void:
 		var hot := b.has_point(mp) or mp.distance_to(at.call(id)) < 20.0
 		_plate(b, Color("#e8b41f") if hot else TAR, 6)
 		var c := INK if hot else PAPER
-		_t(game.CITY[id][0], b.position + Vector2(14, hh * 0.5 + 3), 20, c)
+		_crest(id, Rect2(b.position + Vector2(8, 3), Vector2((hh - 14.0) * 0.8, hh - 14.0)))
+		_t(game.CITY[id][0], b.position + Vector2(18 + (hh - 14.0) * 0.8, hh * 0.5 + 3), 20, c)
 		_t("%s km    %d zł" % [("%.0f" % km), fare], Vector2(b.end.x - 14, b.position.y + hh * 0.5 + 3), 17, c, 2)
 		_clicks.append([b, id])
 		_clicks.append([Rect2((at.call(id) as Vector2) - Vector2(20, 20), Vector2(40, 40)), id])

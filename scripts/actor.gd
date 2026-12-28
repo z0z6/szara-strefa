@@ -345,7 +345,7 @@ func _fighter(dt: float) -> Array:
 		say_cd = rng.randf_range(5.0, 14.0)
 		if target != null or rng.randf() < 0.4:
 			var lines: Array = info["say"]
-			speak(lines[rng.randi() % lines.size()], 2.4)
+			speak(game.HomeScript.loc(lines[rng.randi() % lines.size()], game.home), 2.4)
 	if state == "flee":
 		timer -= dt
 		if timer <= 0.0:
